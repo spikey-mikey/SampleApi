@@ -1,3 +1,5 @@
+using Books.Api.Models;
+
 namespace Books.Api.Services;
 
 public class BookService : IBookService
@@ -14,7 +16,7 @@ public class BookService : IBookService
         return await _context.Books.ToListAsync();
     }
 
-    public async Task<Book> GetBookByIdAsync(int id)
+    public async Task<Book?> GetBookByIdAsync(int id)
     {
         var result = await _context.Books.FirstOrDefaultAsync(b => b.Id == id);
         if (result == null)
