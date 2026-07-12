@@ -1,42 +1,28 @@
+using Books.Api.Data.Repos;
 using Books.Api.Models;
 
 namespace Books.Api.Services;
 
-public class BookService : IBookService
+public class BookService(IBookRepository bookRepository) : IBookService
 {
-    private readonly AppDbContext _context;
-
-    public BookService(AppDbContext context)
+    public Task<List<Book>> GetAllBooksAsync()
     {
-        _context = context;
+        return bookRepository.GetAllBooksAsync();
     }
 
-    public async Task<List<Book>> GetAllBooksAsync()
+    public Task<Book?> GetBookByIdAsync(int id)
     {
-        return await _context.Books.ToListAsync();
+        return bookRepository.GetByIdAsync(id);
     }
 
-    public async Task<Book?> GetBookByIdAsync(int id)
+    public Task<Book> CreateBookAsync(Book book)
     {
-        var result = await _context.Books.FirstOrDefaultAsync(b => b.Id == id);
-        if (result == null)
-        {
-            return null;
-        }
-
-        return result;
-    }
-
-    public async Task<Book> CreateBookAsync(Book book)
-    {
-        _context.Books.Add(book);
-        await _context.SaveChangesAsync();
-        return book;
+        return bookRepository.CreateBookAsync(book);
     }
 
     public async Task<decimal> CalculateDiscountAsync(int bookId, string couponCode)
     {
-        var book = await _context.Books.FindAsync(bookId);
+        var book = await bookRepository.GetByIdAsync(bookId);
         if (book == null)
             throw new ArgumentException("Book not found");
 
@@ -63,9 +49,8 @@ public class BookService : IBookService
         {
             foreach (var book in books)
             {
-                _context.Books.Add(book);
+                await bookRepository.CreateBookAsync(book);
             }
-            await _context.SaveChangesAsync();
         }
     }
 }
