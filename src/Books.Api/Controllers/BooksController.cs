@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Books.Api.Data;
 using Books.Api.Models;
 using Books.Api.Services;
@@ -12,11 +13,17 @@ public class BooksController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly IBookService _bookService;
+    private readonly ILogger<BooksController> _logger;
 
-    public BooksController(AppDbContext context, IBookService bookService)
+    public BooksController(
+        AppDbContext context,
+        IBookService bookService,
+        ILogger<BooksController> logger
+    )
     {
         _context = context;
         _bookService = bookService;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -39,9 +46,16 @@ public class BooksController : ControllerBase
         return Ok(book);
     }
 
+    private static readonly Regex IsbnPattern = new("^[0-9]{13}$", RegexOptions.Compiled);
+
     [HttpPost]
     public async Task<ActionResult<Book>> Create(Book book)
     {
+        if (!IsbnPattern.IsMatch(book.Isbn ?? string.Empty))
+        {
+            return BadRequest("ISBN must be exactly 13 numeric digits.");
+        }
+
         var existing = await _context.Books.FirstOrDefaultAsync(b => b.Isbn == book.Isbn);
 
         if (existing != null)
@@ -50,6 +64,7 @@ public class BooksController : ControllerBase
         }
 
         var created = await _bookService.CreateBookAsync(book);
+        _logger.LogInformation("Book {BookId} created: {Title}", created.Id, created.Title);
 
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
@@ -70,14 +85,17 @@ public class BooksController : ControllerBase
 
         book.Price = newPrice;
         await _context.SaveChangesAsync();
+        _logger.LogInformation("Book {BookId} price updated to {NewPrice}", id, newPrice);
 
         return NoContent();
     }
 
     [HttpGet("search")]
-    public async Task<ActionResult<List<Book>>> Search(
+    public async Task<ActionResult<PagedResult<Book>>> Search(
         [FromQuery] string? title,
-        [FromQuery] string? author
+        [FromQuery] string? author,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20
     )
     {
         IQueryable<Book> query = _context.Books;
@@ -92,14 +110,35 @@ public class BooksController : ControllerBase
             query = query.Where(b => b.Author.Contains(author));
         }
 
-        var results = await query.ToListAsync();
+        var totalCount = await query.CountAsync();
+        var results = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
 
-        if (!results.Any())
+        return Ok(
+            new PagedResult<Book>
+            {
+                Items = results,
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = totalCount,
+            }
+        );
+    }
+
+    [HttpGet("with-authors")]
+    public async Task<ActionResult<List<Book>>> GetAllWithAuthors()
+    {
+        var books = await _context.Books.ToListAsync();
+
+        foreach (var book in books)
         {
-            return Ok(new List<Book>());
+            if (book.AuthorId.HasValue)
+            {
+                var author = await _context.Authors.FindAsync(book.AuthorId.Value);
+                book.Author = author?.Name ?? book.Author;
+            }
         }
 
-        return Ok(results);
+        return Ok(books);
     }
 
     [HttpPost("import")]

@@ -11,4 +11,5 @@ public interface IBookService
     Task<Book> CreateBookAsync(Book book);
     Task<decimal> CalculateDiscountAsync(int bookId, string couponCode);
     Task BulkImportAsync(List<Book> books);
+    string BuildIsbnLookupAuthHeader();
 }

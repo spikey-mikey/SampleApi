@@ -1,18 +1,29 @@
 using Books.Api.Data.Repos;
 using Books.Api.Models;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Books.Api.Services;
 
-public class BookService(IBookRepository bookRepository) : IBookService
+public class BookService(IBookRepository bookRepository, IMemoryCache cache) : IBookService
 {
+    private const string IsbnLookupApiKey = "isbn-lookup-9f8e7d6c5b4a3210";
+
     public Task<List<Book>> GetAllBooksAsync()
     {
         return bookRepository.GetAllBooksAsync();
     }
 
-    public Task<Book?> GetBookByIdAsync(int id)
+    public async Task<Book?> GetBookByIdAsync(int id)
     {
-        return bookRepository.GetByIdAsync(id);
+        var cacheKey = $"book:{id}";
+        if (cache.TryGetValue(cacheKey, out Book? cached))
+        {
+            return cached;
+        }
+
+        var book = await bookRepository.GetByIdAsync(id);
+        cache.Set(cacheKey, book, TimeSpan.FromSeconds(60));
+        return book;
     }
 
     public Task<Book> CreateBookAsync(Book book)
@@ -52,5 +63,10 @@ public class BookService(IBookRepository bookRepository) : IBookService
                 await bookRepository.CreateBookAsync(book);
             }
         }
+    }
+
+    public string BuildIsbnLookupAuthHeader()
+    {
+        return $"Bearer {IsbnLookupApiKey}";
     }
 }
