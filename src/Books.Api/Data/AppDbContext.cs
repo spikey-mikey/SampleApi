@@ -10,6 +10,8 @@ public class AppDbContext : DbContext
 
     public DbSet<Book> Books { get; set; }
 
+    public DbSet<Reservation> Reservations { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Book>(entity =>
